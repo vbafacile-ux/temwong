@@ -163,15 +163,16 @@
     if (busy) return;
     busy = true;
     var t0 = Date.now();
-    var ok = function (r) { busy = false; onPoll(r, t0, Date.now()); schedule(document.hidden ? 5000 : 1500); };
+    var ok = function (r) { busy = false; onPoll(r, t0, Date.now()); schedule(document.hidden ? 5000 : (switchSoon() ? 700 : 1500)); };
     var bad = function () { busy = false; fails++; if (!lastOk && fails >= 2) showMsg('เชื่อมต่อ server ไม่ได้ — ตรวจอินเทอร์เน็ต แล้วรอสักครู่'); schedule(3000); };
     if (window.TW_API) {
       // หน้าเว็บนอก Google: GET ไป Apps Script โดยไม่ส่งคุกกี้ (ไม่ติดบัญชี Google หลายบัญชี)
       var u = window.TW_API + '?api=poll&s=' + encodeURIComponent(S) + '&k=' + encodeURIComponent(K) +
-        '&vid=' + encodeURIComponent(VID) + '&sv=' + encodeURIComponent(song ? song.v : '') + '&_=' + t0;
+        '&vid=' + encodeURIComponent(VID) + '&sv=' + encodeURIComponent(song ? song.v : '') +
+        '&nv=' + encodeURIComponent(nextSong ? nextSong.v : '') + '&_=' + t0;
       fetch(u, { cache: 'no-store', credentials: 'omit' }).then(function (x) { return x.json(); }).then(ok, bad);
     } else {
-      google.script.run.withSuccessHandler(ok).withFailureHandler(bad).poll(S, K, VID, song ? song.v : '');
+      google.script.run.withSuccessHandler(ok).withFailureHandler(bad).poll(S, K, VID, song ? song.v : '', nextSong ? nextSong.v : '');
     }
   }
 
@@ -186,7 +187,10 @@
     }
     lastOk = Date.now(); fails = 0;
     if (r.song) { song = prepareSong(r.song); lineShown = -9; barShown = ''; }
+    if (r.next) nextSong = prepareSong(r.next);   // ui122: เพลงถัดไป (ส่งล่วงหน้า) — เก็บไว้ในเครื่อง
     live = r.live;
+    // ui122: เพลงใหม่ = เพลงที่โหลดไว้ล่วงหน้า → ขึ้นทันที ไม่ต้องรอดาวน์โหลด
+    if ((!song || String(song.v) !== String(live.sv)) && nextSong && String(nextSong.v) === String(live.sv)) { song = nextSong; lineShown = -9; barShown = ''; }
     if (TEAM !== !!r.team) { TEAM = !!r.team; applyToggles(); }
     // เพลงเปลี่ยนแต่ยังไม่ได้เนื้อของเพลงใหม่ = ไม่แสดงเนื้อเก่า (poll ถัดไปขอใหม่)
     if (song && String(song.v) !== String(live.sv)) { song = null; lineShown = -9; barShown = ''; }
@@ -202,7 +206,7 @@
       return { t: t, text: l[1], ct: ct };
     });
     var bars = (s.ch || []).map(function (b) { return { t: b[0], beats: b[1], items: b[2] }; });
-    return { v: s.v, title: s.title, lines: lines, bars: bars };
+    return { v: s.v, title: s.title, artist: s.artist || '', key: s.key || '', lines: lines, bars: bars };
   }
 
   // ---------------------------------------------------------------- วาด
@@ -211,12 +215,19 @@
   function hideMsg() { if (!msgOn) return; msgOn = false; $('msg').style.display = 'none'; $('main').classList.remove('hidden'); applyToggles(); }
 
   function renderHeader() {
-    var t = live.t || (song && song.title) || 'ยังไม่มีเพลง';
+    var info = [], t;
+    if (previewOn) {
+      // ui122: ถึงจุดเปลี่ยนเพลงแล้ว — แสดงเพลงถัดไป (เนื้อ/คอร์ดแรก) รอจุดอ้างอิงจริงจาก Master
+      t = nextSong.title || live.nx.t || 'เพลงถัดไป';
+      info.push('กำลังเข้าเพลง…');
+      if (nextSong.key) info.push('คีย์ ' + nextSong.key);
+    } else {
+      t = live.t || (song && song.title) || 'ยังไม่มีเพลง';
+      if (live.ar) info.push(live.ar);
+      if (live.key) info.push('คีย์ ' + live.key);
+      if (TEAM && live.bpm) info.push(Math.round(live.bpm) + ' BPM');
+    }
     if ($('title').textContent !== t) $('title').textContent = t;
-    var info = [];
-    if (live.ar) info.push(live.ar);
-    if (live.key) info.push('คีย์ ' + live.key);
-    if (TEAM && live.bpm) info.push(Math.round(live.bpm) + ' BPM');
     var s = info.join(' · ');
     if ($('info').textContent !== s) $('info').textContent = s;
   }
@@ -256,12 +267,12 @@
 
   var lineShown = -9, charsShown = -1, barShown = '', dotShown = null, barFitted = -9;
   function renderLyrics(pos) {
-    if (!song || !song.lines.length) {
-      var m = song ? 'เพลงนี้ไม่มีเนื้อเพลง' : '';
+    if (!view || !view.lines.length) {
+      var m = view ? 'เพลงนี้ไม่มีเนื้อเพลง' : '';
       if (lineShown !== -5) { lineShown = -5; $('now').textContent = m; $('next').textContent = ''; }
       return;
     }
-    var L = song.lines;
+    var L = view.lines;
     var idx = lineIndexAt(L, pos);
     if (idx === 0 && L[0].t > pos) idx = -1;
     if (idx < 0) {
@@ -337,11 +348,11 @@
   }
 
   function renderChords(pos) {
-    if (!song || !song.bars.length) {
-      if (barShown !== 'none') { barShown = 'none'; $('barCur').innerHTML = '<div class="item"><div class="cname" style="font-size:20px;color:var(--dim)">' + (song ? 'ไม่พบคอร์ด' : '') + '</div></div>'; $('barNext').innerHTML = ''; }
+    if (!view || !view.bars.length) {
+      if (barShown !== 'none') { barShown = 'none'; $('barCur').innerHTML = '<div class="item"><div class="cname" style="font-size:20px;color:var(--dim)">' + (view ? 'ไม่พบคอร์ด' : '') + '</div></div>'; $('barNext').innerHTML = ''; }
       return;
     }
-    var B = song.bars, bi = barIndexAt(B, pos), beat = bi >= 0 ? beatIndexAt(B[bi], pos) : -1;
+    var B = view.bars, bi = barIndexAt(B, pos), beat = bi >= 0 ? beatIndexAt(B[bi], pos) : -1;
     var stamp = bi + ':' + beat;
     if (stamp === barShown) return;
     barShown = stamp;
@@ -351,9 +362,27 @@
     if (bi !== barFitted) { barFitted = bi; fitChords(); }
   }
 
+  // ui122: เพลงถัดไป — ถึงจุดเปลี่ยนเพลง (nx.st) แล้วยังไม่ได้จุดอ้างอิงของเพลงใหม่ = แสดงเพลงถัดไปรอไว้ก่อน (เนื้อบรรทัดแรก/คอร์ดห้องแรก)
+  var nextSong = null, previewOn = false, view = null, viewV = '';
+  function wantPreview() {
+    if (!live || !live.p || !live.nx || !(live.nx.st >= 0) || !nextSong) return false;
+    if (String(nextSong.v) !== String(live.nx.sv) || String(live.sv) === String(live.nx.sv)) return false;
+    return songPos() >= live.nx.st - 30;
+  }
+  function switchSoon() {
+    if (previewOn) return true;
+    if (!live || !live.p || !live.nx || !(live.nx.st >= 0) || !(live.r > 0)) return false;
+    return (live.nx.st - songPos()) / live.r < 4000;
+  }
+
   function frame() {
     if (live) {
-      var pos = songPos();
+      var pv = wantPreview();
+      if (pv !== previewOn) { previewOn = pv; renderHeader(); }
+      view = previewOn ? nextSong : song;
+      var vv = view ? String(view.v) : '';
+      if (vv !== viewV) { viewV = vv; lineShown = -9; barShown = ''; barFitted = -9; }
+      var pos = previewOn ? -1e12 : songPos();
       if (showLyr || !TEAM) renderLyrics(pos);
       if (TEAM) renderChords(pos);
     }

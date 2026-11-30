@@ -187,10 +187,11 @@
     }
     lastOk = Date.now(); fails = 0;
     if (r.song) { song = prepareSong(r.song); lineShown = -9; barShown = ''; }
-    if (r.next) nextSong = prepareSong(r.next);   // ui122: เพลงถัดไป (ส่งล่วงหน้า) — เก็บไว้ในเครื่อง
     live = r.live;
     // ui122: เพลงใหม่ = เพลงที่โหลดไว้ล่วงหน้า → ขึ้นทันที ไม่ต้องรอดาวน์โหลด
+    // ui129: ตรวจก่อนรับเพลงถัดไปตัวใหม่ — เดิมรับ r.next (เพลงที่ 3) ทับก่อน → เพลงที่ 2 หาย จอว่างจน poll ถัดไป ("จอดำแป๊บนึง")
     if ((!song || String(song.v) !== String(live.sv)) && nextSong && String(nextSong.v) === String(live.sv)) { song = nextSong; lineShown = -9; barShown = ''; }
+    if (r.next) nextSong = prepareSong(r.next);   // ui122: เพลงถัดไป (ส่งล่วงหน้า) — เก็บไว้ในเครื่อง
     if (TEAM !== !!r.team) { TEAM = !!r.team; applyToggles(); }
     // เพลงเปลี่ยนแต่ยังไม่ได้เนื้อของเพลงใหม่ = ไม่แสดงเนื้อเก่า (poll ถัดไปขอใหม่)
     if (song && String(song.v) !== String(live.sv)) { song = null; lineShown = -9; barShown = ''; }

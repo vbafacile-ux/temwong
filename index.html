@@ -357,12 +357,13 @@
     }
     var B = view.bars;
     if (preStartAt != null) {
-      // ui125: ช่วงกรูฟนำ/ก่อนเริ่ม = คอร์ดห้องแรก (ห้องที่เพลงเริ่ม) รอในช่องถัดไป
+      // ui126: ช่วงกรูฟนำ/ก่อนเริ่ม = คอร์ดห้องแรก (ห้องที่เพลงเริ่ม) รอในช่องใหญ่ (ยังไม่ติดสี/จุด) · ห้องที่สองในช่องถัดไป
       var si = Math.max(0, barIndexAt(B, preStartAt + 1));
       if (barShown === 'pre' + si) return;
       barShown = 'pre' + si;
-      $('barCur').innerHTML = '';
-      $('barNext').innerHTML = barHtml(B[si], false, -1);
+      $('barCur').innerHTML = barHtml(B[si], false, -1);
+      $('barNext').innerHTML = si + 1 < B.length ? barHtml(B[si + 1], false, -1) : '';
+      if (barFitted !== -2) { barFitted = -2; fitChords(); }
       return;
     }
     var bi = barIndexAt(B, pos), beat = bi >= 0 ? beatIndexAt(B[bi], pos) : -1;

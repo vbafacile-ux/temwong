@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>เต็มวง</title>
+<meta name="robots" content="noindex">
+<script>
+  // ▼▼ ใส่ URL ของ Apps Script แชร์จอ (ตัวเดียวกับใน BandShareConfig.kt — ลงท้าย /exec) ▼▼
+  window.TW_API = "https://script.google.com/macros/s/AKfycbxYSWw-wZB1lffNmoKnNWJD_2GBmw2eSyoPeMehWUfYLok0lBvugIHbVbWmZoKjPkoPyw/exec";
+</script>
+<style>
+  :root {
+    --bg: #121417; --stage: #181B20; --surface: #1C1F24; --strip: #22262C; --line: #2E333A;
+    --text: #F2F3F5; --dim: #9AA0A6; --past: #6F757C; --accent: #FFB300; --red: #F44336; --green: #4CAF50;
+    --ls: 1; --cs: 1; --lf: 1; --cf: 1;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); height: 100%; overflow: hidden; }
+  body { font-family: "IBM Plex Sans Thai", "Noto Sans Thai", "Sukhumvit Set", "Leelawadee UI", sans-serif; }
+  /* พอดีจอเสมอ: หัว + ปุ่มล่างอยู่กับที่ ส่วนกลางยืด/หดตามจอ (ไม่ต้องเลื่อนทั้งหน้า) */
+  #app { display: flex; flex-direction: column; height: 100vh; height: 100dvh; }
+  header { flex: none; padding: 10px 16px 6px; background: var(--stage); display: flex; align-items: flex-start; gap: 10px; }
+  #titleBox { flex: 1; min-width: 0; }
+  #title { font-size: clamp(17px, min(5vw, 3.2vh), 30px); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #info { font-size: clamp(13px, min(3.6vw, 2.2vh), 20px); color: var(--dim); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #dot { width: 10px; height: 10px; border-radius: 50%; background: var(--past); margin-top: 8px; flex: none; }
+  #dot.ok { background: var(--green); } #dot.bad { background: var(--red); }
+
+  #main { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+  #stage { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--stage); }
+
+  /* เนื้อ: ขนาดตามด้านที่แคบกว่าของจอ × ที่ผู้ดูตั้ง (--ls) × ย่ออัตโนมัติถ้าบรรทัดยาวเกินที่ (--lf) */
+  #lyrics { flex: 1; min-height: 0; overflow: hidden; padding: 10px 16px; text-align: center; display: flex; flex-direction: column; justify-content: center; }
+  #now { font-size: calc(clamp(20px, min(7vw, 6.5vh), 90px) * var(--ls) * var(--lf)); line-height: 1.32; font-weight: 600; min-height: 1.32em; word-break: break-word; }
+  #now .sung { color: var(--accent); }
+  #now, #next { flex: none; }  /* ไม่ให้ flex บีบจนทับกัน — ล้น = ย่อด้วย --lf แทน */
+  #next { font-size: calc(clamp(15px, min(4.8vw, 4.4vh), 62px) * var(--ls) * var(--lf)); line-height: 1.32; color: var(--past); margin-top: 0.4em; min-height: 1.32em; word-break: break-word; }
+  body.guest #now { font-size: calc(clamp(24px, min(9vw, 9vh), 130px) * var(--ls) * var(--lf)); }
+  body.guest #next { font-size: calc(clamp(17px, min(6vw, 6vh), 88px) * var(--ls) * var(--lf)); }
+
+  /* คอร์ด: ห้องนี้ + ห้องถัดไป */
+  #chords { flex: none; display: flex; gap: 10px; padding: 6px 12px 12px; }
+  body.nolyr #chords { flex: 1; align-items: center; }
+  .bar { flex: 1; min-width: 0; overflow: hidden; background: var(--strip); border-radius: 12px; padding: 6px 10px 10px; display: flex; gap: 0.3em; align-items: flex-end; border-right: 3px solid var(--line); }
+  .bar.cur { border-right-color: var(--past); }
+  .item { min-width: 0; display: flex; flex-direction: column; }
+  .cname { font-family: "IBM Plex Mono", ui-monospace, monospace; font-weight: 700; font-size: calc(clamp(28px, min(11vw, 12vh), 150px) * var(--cs) * var(--cf)); line-height: 1.1; white-space: nowrap; }
+  body.nolyr .cname { font-size: calc(clamp(34px, min(15vw, 24vh), 260px) * var(--cs) * var(--cf)); }
+  .item.small .cname { font-size: calc(clamp(18px, min(6.5vw, 7vh), 90px) * var(--cs) * var(--cf)); }
+  body.nolyr .item.small .cname { font-size: calc(clamp(22px, min(9vw, 14vh), 156px) * var(--cs) * var(--cf)); }
+  .dots { display: flex; gap: 5px; margin-top: 4px; }
+  .dots i { width: clamp(8px, 1.2vh, 14px); height: clamp(8px, 1.2vh, 14px); border-radius: 50%; background: var(--past); display: block; }
+  .dots i.on { background: var(--accent); }
+
+  /* คิว: แนวตั้ง = ใต้คอร์ด สูงไม่เกิน 34% (เลื่อนในกรอบ) · จอกว้าง (แท็บเล็ตแนวนอน/คอม) = คอลัมน์ขวา */
+  #queue { flex: none; max-height: 34%; display: flex; flex-direction: column; margin: 8px 10px 0; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  #queue h3 { flex: none; margin: 0; padding: 8px 12px 6px; font-size: 15px; }
+  #qrows { flex: 1; min-height: 0; overflow-y: auto; }
+  @media (min-aspect-ratio: 5/4) and (min-width: 760px) {
+    #main { flex-direction: row; }
+    #queue { max-height: none; width: 30%; max-width: 420px; margin: 10px 10px 10px 0; }
+  }
+  .qrow { display: flex; gap: 10px; align-items: center; padding: 7px 12px; border-top: 1px solid var(--line); }
+  .qrow.cur { background: #1F2329; }
+  .qrow .no { width: 20px; color: var(--dim); text-align: right; font-size: 14px; flex: none; }
+  .qrow.cur .no { color: var(--accent); }
+  .qrow .tx { flex: 1; min-width: 0; }
+  .qrow .t1 { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .qrow.cur .t1 { color: var(--accent); }
+  .qrow .t2 { font-size: 13px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .qrow .kb { font-family: "IBM Plex Mono", ui-monospace, monospace; font-size: 14px; color: var(--dim); text-align: right; flex: none; }
+
+  #msg { flex: 1; padding: 40px 20px; text-align: center; color: var(--dim); font-size: 18px; line-height: 1.6; display: none; }
+
+  /* ปุ่มล่าง: อยู่กับที่เสมอ · แผงปรับลอยเหนือปุ่ม (ไม่ดันเนื้อ) */
+  footer { flex: none; position: relative; padding: 8px 10px; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; align-items: center; }
+  footer button { background: #30353D; color: var(--text); border: 1px solid var(--line); border-radius: 18px; padding: 7px 14px; font: inherit; font-size: 14px; }
+  footer button.off { color: var(--past); }
+  #panel { position: absolute; left: 10px; right: 10px; bottom: calc(100% + 4px); max-width: 520px; margin: 0 auto; z-index: 10; display: none; flex-direction: column; gap: 8px;
+    background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; box-shadow: 0 6px 24px rgba(0,0,0,.5); }
+  #panel.open { display: flex; }
+  .prow { display: flex; align-items: center; gap: 8px; }
+  .prow .lbl { flex: 1; color: var(--dim); font-size: 14px; }
+  .prow .val { min-width: 64px; text-align: center; font-size: 14px; color: var(--text); }
+  #panel button { min-width: 44px; }
+  #lost { color: var(--red); font-size: 13px; width: 100%; text-align: center; display: none; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div id="titleBox"><div id="title">เต็มวง</div><div id="info">กำลังเชื่อมต่อ…</div></div>
+    <div id="dot" title="สถานะการเชื่อมต่อ"></div>
+  </header>
+  <div id="msg"></div>
+  <div id="main">
+    <div id="stage">
+      <div id="lyrics"><div id="now"></div><div id="next"></div></div>
+      <div id="chords" class="hidden"><div class="bar cur" id="barCur"></div><div class="bar" id="barNext"></div></div>
+    </div>
+    <div id="queue" class="hidden"><h3>คิวเพลง</h3><div id="qrows"></div></div>
+  </div>
+  <footer>
+    <div id="lost">ขาดการเชื่อมต่อ — ไฮไลต์เดินต่อจากข้อมูลล่าสุด</div>
+    <div id="panel">
+      <div class="prow"><span class="lbl">ขนาดเนื้อ</span><button id="lMinus">−</button><span class="val" id="lVal">100%</span><button id="lPlus">+</button></div>
+      <div class="prow" id="cRow"><span class="lbl">ขนาดคอร์ด</span><button id="cMinus">−</button><span class="val" id="cVal">100%</span><button id="cPlus">+</button></div>
+      <div class="prow"><span class="lbl">จังหวะไฮไลต์</span><button id="bSlow">ช้าลง</button><span class="val" id="nudgeTxt">ตรงเวลา</span><button id="bFast">เร็วขึ้น</button></div>
+    </div>
+    <button id="bL" class="hidden">เนื้อ</button>
+    <button id="bQ" class="hidden">คิว</button>
+    <button id="bSet">ปรับขนาด / จังหวะ</button>
+  </footer>
+</div>
+<script>
+(function () {
+  var qp = new URLSearchParams(location.search);
+  var S = (qp.get('s') || '').replace(/[^A-Za-z0-9]/g, ''), K = (qp.get('k') || '').replace(/[^A-Za-z0-9]/g, '');
+  var TEAM = !!K;
+  var $ = function (id) { return document.getElementById(id); };
+  document.body.className = TEAM ? 'team' : 'guest';
+
+  function store(key, v) { try { if (v === undefined) return localStorage.getItem('tw_' + key); localStorage.setItem('tw_' + key, String(v)); } catch (e) { return null; } }
+  var VID = store('vid'); if (!VID) { VID = Math.random().toString(36).slice(2, 12); store('vid', VID); }
+  var nudge = parseInt(store('nudge') || '0', 10) || 0;
+  var showLyr = store('lyr') !== '0';
+  var showQ = store('q') !== '0';
+  var lyrScale = parseFloat(store('ls') || '1') || 1;
+  var chScale = parseFloat(store('cs') || '1') || 1;
+
+  // ---------------------------------------------------------------- สถานะ
+  var song = null, live = null, lastOk = 0, fails = 0;
+  var offSamples = [];          // [rtt, offset] — offset = เวลา server − เวลาเครื่องนี้
+  var clockFix = 0;             // ใช้เวลา server แทนเมื่อนาฬิกาเครื่องนี้คลาดเกิน 2 วินาที
+
+  function wallNow() { return Date.now() + clockFix; }
+
+  function addOffset(t0, t1, serverNow) {
+    offSamples.push([t1 - t0, serverNow - (t0 + t1) / 2]);
+    if (offSamples.length > 12) offSamples.shift();
+    var best = offSamples[0];
+    for (var i = 1; i < offSamples.length; i++) if (offSamples[i][0] < best[0]) best = offSamples[i];
+    clockFix = Math.abs(best[1]) > 2000 ? best[1] : 0;
+  }
+
+  /** ตำแหน่งเพลง (ms ที่เทมโปต้นฉบับ) ณ ตอนนี้ */
+  function songPos() {
+    if (!live) return -1;
+    var pos = live.a;
+    if (live.p) {
+      pos = live.a + (wallNow() - live.w + nudge) * live.r;
+      if (live.st >= 0 && pos > live.st) pos = live.st;
+    }
+    return pos;
+  }
+
+  // ---------------------------------------------------------------- เครือข่าย
+  var busy = false, timer = 0;
+  function schedule(ms) { clearTimeout(timer); timer = setTimeout(poll, ms); }
+  function poll() {
+    if (busy) return;
+    busy = true;
+    var t0 = Date.now();
+    var ok = function (r) { busy = false; onPoll(r, t0, Date.now()); schedule(document.hidden ? 5000 : 1500); };
+    var bad = function () { busy = false; fails++; if (!lastOk && fails >= 2) showMsg('เชื่อมต่อ server ไม่ได้ — ตรวจอินเทอร์เน็ต แล้วรอสักครู่'); schedule(3000); };
+    if (window.TW_API) {
+      // หน้าเว็บนอก Google: GET ไป Apps Script โดยไม่ส่งคุกกี้ (ไม่ติดบัญชี Google หลายบัญชี)
+      var u = window.TW_API + '?api=poll&s=' + encodeURIComponent(S) + '&k=' + encodeURIComponent(K) +
+        '&vid=' + encodeURIComponent(VID) + '&sv=' + encodeURIComponent(song ? song.v : '') + '&_=' + t0;
+      fetch(u, { cache: 'no-store', credentials: 'omit' }).then(function (x) { return x.json(); }).then(ok, bad);
+    } else {
+      google.script.run.withSuccessHandler(ok).withFailureHandler(bad).poll(S, K, VID, song ? song.v : '');
+    }
+  }
+
+  function onPoll(r, t0, t1) {
+    if (!r) return;
+    if (r.now) addOffset(t0, t1, r.now);
+    if (!r.ok) {
+      live = null;
+      showMsg(r.expired ? 'ลิงก์นี้หมดอายุแล้ว — สแกน QR ใหม่จากเครื่อง Master' : r.gone ? 'Master หยุดแชร์จอแล้ว' : r.waiting ? 'รอเครื่อง Master เริ่มแชร์…' : (r.error || 'เชื่อมต่อไม่ได้'));
+      lastOk = Date.now();
+      return;
+    }
+    lastOk = Date.now(); fails = 0;
+    if (r.song) { song = prepareSong(r.song); lineShown = -9; barShown = ''; }
+    live = r.live;
+    if (TEAM !== !!r.team) { TEAM = !!r.team; applyToggles(); }
+    // เพลงเปลี่ยนแต่ยังไม่ได้เนื้อของเพลงใหม่ = ไม่แสดงเนื้อเก่า (poll ถัดไปขอใหม่)
+    if (song && String(song.v) !== String(live.sv)) { song = null; lineShown = -9; barShown = ''; }
+    hideMsg();
+    renderHeader();
+    if (TEAM) renderQueue();
+  }
+
+  function prepareSong(s) {
+    var lines = (s.lyr || []).map(function (l) {
+      var t = l[0], d = l[2] || [], ct = new Array(d.length);
+      for (var i = 0; i < d.length; i++) ct[i] = t + d[i];
+      return { t: t, text: l[1], ct: ct };
+    });
+    var bars = (s.ch || []).map(function (b) { return { t: b[0], beats: b[1], items: b[2] }; });
+    return { v: s.v, title: s.title, lines: lines, bars: bars };
+  }
+
+  // ---------------------------------------------------------------- วาด
+  var msgOn = false;
+  function showMsg(t) { msgOn = true; $('msg').textContent = t; $('msg').style.display = 'block'; $('main').classList.add('hidden'); $('title').textContent = 'เต็มวง'; $('info').textContent = TEAM ? 'ทีมงาน' : 'แขก'; }
+  function hideMsg() { if (!msgOn) return; msgOn = false; $('msg').style.display = 'none'; $('main').classList.remove('hidden'); applyToggles(); }
+
+  function renderHeader() {
+    var t = live.t || (song && song.title) || 'ยังไม่มีเพลง';
+    if ($('title').textContent !== t) $('title').textContent = t;
+    var info = [];
+    if (live.ar) info.push(live.ar);
+    if (live.key) info.push('คีย์ ' + live.key);
+    if (TEAM && live.bpm) info.push(Math.round(live.bpm) + ' BPM');
+    var s = info.join(' · ');
+    if ($('info').textContent !== s) $('info').textContent = s;
+  }
+
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  function renderQueue() {
+    var q = live.q || [];
+    var h = '';
+    for (var i = 0; i < q.length; i++) {
+      var r = q[i];
+      var kb = [r[2] ? r[2] : '', r[3] ? '♩ ' + Math.round(r[3]) : ''].filter(Boolean).join('  ');
+      var sub = r[4] === 1 ? 'กำลังเล่น' : r[4] === 2 ? ['ถัดไป', r[1]].filter(Boolean).join(' · ') : (r[1] || '');
+      h += '<div class="qrow' + (r[4] === 1 ? ' cur' : '') + '"><div class="no">' + (i + 1) + '</div><div class="tx"><div class="t1">' + esc(r[0]) +
+        '</div><div class="t2">' + esc(sub) + '</div></div><div class="kb">' + esc(kb) + '</div></div>';
+    }
+    if (!q.length) h = '<div class="qrow"><div class="tx"><div class="t2">คิวว่าง</div></div></div>';
+    if ($('qrows').innerHTML !== h) $('qrows').innerHTML = h;
+  }
+
+  function isThaiCombining(c) {
+    var x = c.charCodeAt(0);
+    return x === 0x0E31 || (x >= 0x0E34 && x <= 0x0E3A) || (x >= 0x0E47 && x <= 0x0E4E);
+  }
+  function sungChars(line, pos) {
+    var lo = 0, hi = line.ct.length;
+    while (lo < hi) { var mid = (lo + hi) >> 1; if (line.ct[mid] <= pos) lo = mid + 1; else hi = mid; }
+    while (lo < line.text.length && lo > 0 && isThaiCombining(line.text[lo])) lo++;
+    return lo;
+  }
+  function lineIndexAt(lines, pos) {
+    if (!lines.length) return -1;
+    var lo = 0, hi = lines.length - 1;
+    while (lo < hi) { var mid = (lo + hi + 1) >> 1; if (lines[mid].t <= pos) lo = mid; else hi = mid - 1; }
+    return lo;
+  }
+
+  var lineShown = -9, charsShown = -1, barShown = '', dotShown = null, barFitted = -9;
+  function renderLyrics(pos) {
+    if (!song || !song.lines.length) {
+      var m = song ? 'เพลงนี้ไม่มีเนื้อเพลง' : '';
+      if (lineShown !== -5) { lineShown = -5; $('now').textContent = m; $('next').textContent = ''; }
+      return;
+    }
+    var L = song.lines;
+    var idx = lineIndexAt(L, pos);
+    if (idx === 0 && L[0].t > pos) idx = -1;
+    if (idx < 0) {
+      if (lineShown !== -1) {
+        lineShown = -1;
+        var first = ''; for (var i = 0; i < L.length; i++) if (L[i].text.trim()) { first = L[i].text; break; }
+        $('now').textContent = ''; $('next').textContent = first;
+      }
+      return;
+    }
+    var line = L[idx], n = sungChars(line, pos);
+    if (idx === lineShown && n === charsShown) return;
+    if (idx !== lineShown) {
+      var nx = idx + 1; while (nx < L.length && !L[nx].text.trim()) nx++;
+      $('next').textContent = nx < L.length ? L[nx].text : '';
+    }
+    var newLine = idx !== lineShown;
+    lineShown = idx; charsShown = n;
+    $('now').innerHTML = '<span class="sung">' + esc(line.text.slice(0, n)) + '</span>' + esc(line.text.slice(n));
+    if (newLine) fitLyrics();
+  }
+
+  // ---------------------------------------------------------------- พอดีจอ: บรรทัดยาว/จอเตี้ย = ย่อเอง (ไม่เกินขนาดที่ผู้ดูตั้ง)
+  var lf = 1, cf = 1;
+  function fitLyrics() {
+    var box = $('lyrics');
+    if (!box.clientHeight) return;
+    lf = 1; document.documentElement.style.setProperty('--lf', 1);
+    var guard = 0;
+    while (box.scrollHeight > box.clientHeight + 1 && lf > 0.35 && guard++ < 30) {
+      lf = Math.round((lf - 0.05) * 100) / 100;
+      document.documentElement.style.setProperty('--lf', lf);
+    }
+  }
+  function fitChords() {
+    var bars = [$('barCur'), $('barNext')];
+    cf = 1; document.documentElement.style.setProperty('--cf', 1);
+    var guard = 0;
+    function over() {
+      for (var i = 0; i < bars.length; i++) if (bars[i].scrollWidth > bars[i].clientWidth + 1) return true;
+      var st = $('stage'); return st.scrollHeight > st.clientHeight + 1;
+    }
+    while (over() && cf > 0.35 && guard++ < 30) {
+      cf = Math.round((cf - 0.05) * 100) / 100;
+      document.documentElement.style.setProperty('--cf', cf);
+    }
+  }
+  var fitTimer = 0;
+  function refit() { clearTimeout(fitTimer); fitTimer = setTimeout(function () { if (TEAM) fitChords(); fitLyrics(); }, 120); }
+  window.addEventListener('resize', refit);
+
+  function barIndexAt(bars, pos) {
+    var lo = 0, hi = bars.length - 1, ans = -1;
+    while (lo <= hi) { var mid = (lo + hi) >> 1; if (bars[mid].t <= pos) { ans = mid; lo = mid + 1; } else hi = mid - 1; }
+    return ans;
+  }
+  function beatIndexAt(bar, pos) { var k = 0; for (var i = 0; i < bar.beats.length; i++) if (bar.beats[i] <= pos) k = i; return k; }
+
+  function barHtml(bar, current, beat) {
+    if (!bar) return '';
+    var items = bar.items, nb = bar.beats.length, item = -1;
+    if (current) for (var i = 0; i < items.length; i++) if (items[i][0] <= beat) item = i;
+    var focus = items.length < 2 ? -1 : current ? item : 0;
+    var h = '';
+    for (var k = 0; k < items.length; k++) {
+      var first = items[k][0], last = k + 1 < items.length ? items[k + 1][0] : nb;
+      var color = !current ? 'var(--text)' : k === item ? 'var(--accent)' : k < item ? 'var(--past)' : 'var(--text)';
+      var dots = '';
+      for (var d = first; d < last; d++) dots += '<i' + (current && d <= beat ? ' class="on"' : '') + '></i>';
+      h += '<div class="item' + (focus >= 0 && k !== focus ? ' small' : '') + '"><div class="cname" style="color:' + color + '">' + esc(items[k][1] || '–') + '</div><div class="dots">' + dots + '</div></div>';
+    }
+    return h;
+  }
+
+  function renderChords(pos) {
+    if (!song || !song.bars.length) {
+      if (barShown !== 'none') { barShown = 'none'; $('barCur').innerHTML = '<div class="item"><div class="cname" style="font-size:20px;color:var(--dim)">' + (song ? 'ไม่พบคอร์ด' : '') + '</div></div>'; $('barNext').innerHTML = ''; }
+      return;
+    }
+    var B = song.bars, bi = barIndexAt(B, pos), beat = bi >= 0 ? beatIndexAt(B[bi], pos) : -1;
+    var stamp = bi + ':' + beat;
+    if (stamp === barShown) return;
+    barShown = stamp;
+    $('barCur').innerHTML = bi >= 0 ? barHtml(B[bi], true, beat) : '';
+    $('barNext').innerHTML = barHtml(B[bi + 1 < B.length ? bi + 1 : -1] || null, false, -1);
+    if (bi < 0) $('barNext').innerHTML = barHtml(B[0], false, -1);
+    if (bi !== barFitted) { barFitted = bi; fitChords(); }
+  }
+
+  function frame() {
+    if (live) {
+      var pos = songPos();
+      if (showLyr || !TEAM) renderLyrics(pos);
+      if (TEAM) renderChords(pos);
+    }
+    var ok = lastOk && Date.now() - lastOk < 8000;
+    var dc = ok ? 'ok' : (lastOk ? 'bad' : '');
+    if (dc !== dotShown) { dotShown = dc; $('dot').className = dc; $('lost').style.display = (!ok && lastOk && live) ? 'block' : 'none'; }
+    requestAnimationFrame(frame);
+  }
+
+  // ---------------------------------------------------------------- ปุ่ม
+  function applyToggles() {
+    document.body.classList.toggle('team', TEAM);
+    document.body.classList.toggle('guest', !TEAM);
+    $('bL').classList.toggle('hidden', !TEAM);
+    $('bQ').classList.toggle('hidden', !TEAM);
+    $('bL').classList.toggle('off', !showLyr);
+    $('bQ').classList.toggle('off', !showQ);
+    $('lyrics').classList.toggle('hidden', TEAM && !showLyr);
+    $('chords').classList.toggle('hidden', !TEAM);
+    $('queue').classList.toggle('hidden', !TEAM || !showQ);
+    $('cRow').classList.toggle('hidden', !TEAM);
+    document.body.classList.toggle('nolyr', TEAM && !showLyr);
+    barFitted = -9; refit();
+    lineShown = -9; barShown = '';
+  }
+  function showNudge() {
+    $('nudgeTxt').textContent = nudge === 0 ? 'ตรงเวลา' : (nudge > 0 ? 'เร็ว +' : 'ช้า −') + (Math.abs(nudge) / 1000).toFixed(2) + ' วิ';
+  }
+  function applyScales() {
+    document.documentElement.style.setProperty('--ls', lyrScale);
+    document.documentElement.style.setProperty('--cs', chScale);
+    $('lVal').textContent = Math.round(lyrScale * 100) + '%';
+    $('cVal').textContent = Math.round(chScale * 100) + '%';
+    refit();
+  }
+  function step(v, d) { return Math.round(Math.min(2.5, Math.max(0.5, v + d)) * 10) / 10; }
+  $('lMinus').onclick = function () { lyrScale = step(lyrScale, -0.1); store('ls', lyrScale); applyScales(); };
+  $('lPlus').onclick = function () { lyrScale = step(lyrScale, 0.1); store('ls', lyrScale); applyScales(); };
+  $('cMinus').onclick = function () { chScale = step(chScale, -0.1); store('cs', chScale); applyScales(); };
+  $('cPlus').onclick = function () { chScale = step(chScale, 0.1); store('cs', chScale); applyScales(); };
+  $('bSet').onclick = function () { $('panel').classList.toggle('open'); };
+  $('bL').onclick = function () { showLyr = !showLyr; store('lyr', showLyr ? 1 : 0); applyToggles(); };
+  $('bQ').onclick = function () { showQ = !showQ; store('q', showQ ? 1 : 0); applyToggles(); };
+  $('bFast').onclick = function () { nudge = Math.min(2000, nudge + 50); store('nudge', nudge); showNudge(); lineShown = -9; barShown = ''; };
+  $('bSlow').onclick = function () { nudge = Math.max(-2000, nudge - 50); store('nudge', nudge); showNudge(); lineShown = -9; barShown = ''; };
+
+  // จอไม่ดับ (ถ้าเบราว์เซอร์อนุญาต)
+  function keepAwake() { try { if (navigator.wakeLock) navigator.wakeLock.request('screen').catch(function () {}); } catch (e) {} }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) { keepAwake(); schedule(0); } });
+  document.addEventListener('click', keepAwake, { once: true });
+
+  applyToggles(); applyScales(); showNudge(); keepAwake();
+  if (!window.TW_API) { showMsg('หน้าเว็บยังไม่ได้ตั้งค่า (TW_API ว่าง)'); } else if (!S) { showMsg('ลิงก์ไม่ถูกต้อง — สแกน QR จากเครื่อง Master อีกครั้ง'); } else { poll(); }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

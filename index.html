@@ -217,9 +217,10 @@
   function renderHeader() {
     var info = [], t;
     if (previewOn) {
-      // ui122: ถึงจุดเปลี่ยนเพลงแล้ว — แสดงเพลงถัดไป (เนื้อ/คอร์ดแรก) รอจุดอ้างอิงจริงจาก Master
+      // ui122: ถึงจุดเปลี่ยนเพลงแล้ว — แสดงเพลงถัดไป (เนื้อ/คอร์ดแรก) รอจุดอ้างอิงจริงจาก Master · ui125: เดาแล้วเริ่มเดิน = ไม่ขึ้น "กำลังเข้าเพลง…"
       t = nextSong.title || live.nx.t || 'เพลงถัดไป';
-      info.push('กำลังเข้าเพลง…');
+      if (headMode !== 'run') info.push('กำลังเข้าเพลง…');
+      if (nextSong.artist) info.push(nextSong.artist);
       if (nextSong.key) info.push('คีย์ ' + nextSong.key);
     } else {
       t = live.t || (song && song.title) || 'ยังไม่มีเพลง';
@@ -275,10 +276,12 @@
     var L = view.lines;
     var idx = lineIndexAt(L, pos);
     if (idx === 0 && L[0].t > pos) idx = -1;
+    if (preStartAt != null) idx = -1;   // ui125: ยังไม่เริ่มเพลงใหม่ = บรรทัดแรก (นับจากจุดเริ่ม) รอไว้
     if (idx < 0) {
       if (lineShown !== -1) {
         lineShown = -1;
-        var first = ''; for (var i = 0; i < L.length; i++) if (L[i].text.trim()) { first = L[i].text; break; }
+        var from = preStartAt ? preStartAt - 50 : -1e15;
+        var first = ''; for (var i = 0; i < L.length; i++) if (L[i].text.trim() && L[i].t >= from) { first = L[i].text; break; }
         $('now').textContent = ''; $('next').textContent = first;
       }
       return;
@@ -352,7 +355,17 @@
       if (barShown !== 'none') { barShown = 'none'; $('barCur').innerHTML = '<div class="item"><div class="cname" style="font-size:20px;color:var(--dim)">' + (view ? 'ไม่พบคอร์ด' : '') + '</div></div>'; $('barNext').innerHTML = ''; }
       return;
     }
-    var B = view.bars, bi = barIndexAt(B, pos), beat = bi >= 0 ? beatIndexAt(B[bi], pos) : -1;
+    var B = view.bars;
+    if (preStartAt != null) {
+      // ui125: ช่วงกรูฟนำ/ก่อนเริ่ม = คอร์ดห้องแรก (ห้องที่เพลงเริ่ม) รอในช่องถัดไป
+      var si = Math.max(0, barIndexAt(B, preStartAt + 1));
+      if (barShown === 'pre' + si) return;
+      barShown = 'pre' + si;
+      $('barCur').innerHTML = '';
+      $('barNext').innerHTML = barHtml(B[si], false, -1);
+      return;
+    }
+    var bi = barIndexAt(B, pos), beat = bi >= 0 ? beatIndexAt(B[bi], pos) : -1;
     var stamp = bi + ':' + beat;
     if (stamp === barShown) return;
     barShown = stamp;
@@ -364,6 +377,14 @@
 
   // ui122: เพลงถัดไป — ถึงจุดเปลี่ยนเพลง (nx.st) แล้วยังไม่ได้จุดอ้างอิงของเพลงใหม่ = แสดงเพลงถัดไปรอไว้ก่อน (เนื้อบรรทัดแรก/คอร์ดห้องแรก)
   var nextSong = null, previewOn = false, view = null, viewV = '';
+  // ui125: เดาตำแหน่งเพลงใหม่ (Master ส่ง nx.sw เวลาจุดตัด · a2 ตำแหน่งเริ่ม · r2 ความเร็ว · gap กรูฟนำ) — ไฮไลต์/คอร์ดเดินได้ทันที
+  //        preStartAt = ยังไม่ถึงเวลาเริ่ม (ช่วงกรูฟนำ) → คอร์ดห้องแรกรอในช่องถัดไป · null = เดินตามตำแหน่งที่เดา
+  var preStartAt = null, headMode = '';
+  function previewPos() {
+    var nx = live.nx;
+    if (!nx || !(nx.sw > 0) || !(nx.a2 >= 0)) return null;
+    return nx.a2 + (wallNow() - (nx.sw + (nx.gap || 0)) + nudge) * (nx.r2 || 1);
+  }
   function wantPreview() {
     // ui123: ไม่ต้อง "กำลังเล่น" — หลัง Next ตัดท้ายห้อง Master หยุดตำแหน่งไว้ระหว่างกรูฟนำ (p=0 ที่จุดตัด)
     if (!live || !live.nx || !(live.nx.st >= 0) || !nextSong) return false;
@@ -378,12 +399,19 @@
 
   function frame() {
     if (live) {
-      var pv = wantPreview();
-      if (pv !== previewOn) { previewOn = pv; renderHeader(); }
+      previewOn = wantPreview();
       view = previewOn ? nextSong : song;
       var vv = view ? String(view.v) : '';
       if (vv !== viewV) { viewV = vv; lineShown = -9; barShown = ''; barFitted = -9; }
-      var pos = previewOn ? -1e12 : songPos();
+      var pos;
+      preStartAt = null;
+      if (previewOn) {
+        var pp = previewPos();
+        if (pp == null) { pos = -1e12; preStartAt = 0; }
+        else { pos = pp; if (pp < live.nx.a2) preStartAt = live.nx.a2; }
+      } else pos = songPos();
+      var hm = !previewOn ? 'live' : (preStartAt != null ? 'pre' : 'run');
+      if (hm !== headMode) { headMode = hm; renderHeader(); }
       if (showLyr || !TEAM) renderLyrics(pos);
       if (TEAM) renderChords(pos);
     }

@@ -159,18 +159,24 @@
   // ---------------------------------------------------------------- เครือข่าย
   var busy = false, timer = 0;
   function schedule(ms) { clearTimeout(timer); timer = setTimeout(poll, ms); }
+  // ui130: คำขอค้าง (Apps Script ตอบช้า/เน็ตสะดุด) เดิมทำให้ busy ค้าง ไม่ถามใหม่เลย → ตัวแดง "ขาดการเชื่อมต่อ"
+  //        ตอนนี้ตัดที่ 8 วิ แล้วถามใหม่ · คำตอบที่มาช้ากว่ารอบปัจจุบันไม่ใช้
+  var pollTok = 0;
   function poll() {
     if (busy) return;
     busy = true;
-    var t0 = Date.now();
-    var ok = function (r) { busy = false; onPoll(r, t0, Date.now()); schedule(document.hidden ? 5000 : (switchSoon() ? 700 : 1500)); };
-    var bad = function () { busy = false; fails++; if (!lastOk && fails >= 2) showMsg('เชื่อมต่อ server ไม่ได้ — ตรวจอินเทอร์เน็ต แล้วรอสักครู่'); schedule(3000); };
+    var t0 = Date.now(), tok = ++pollTok, done = false;
+    var finish = function () { if (done || tok !== pollTok) return false; done = true; clearTimeout(watch); busy = false; return true; };
+    var ok = function (r) { if (!finish()) return; onPoll(r, t0, Date.now()); schedule(document.hidden ? 5000 : (switchSoon() ? 700 : 1500)); };
+    var bad = function () { if (!finish()) return; fails++; if (!lastOk && fails >= 2) showMsg('เชื่อมต่อ server ไม่ได้ — ตรวจอินเทอร์เน็ต แล้วรอสักครู่'); schedule(fails > 1 ? 2000 : 500); };
+    var ctl = window.AbortController ? new AbortController() : null;
+    var watch = setTimeout(function () { if (ctl) { try { ctl.abort(); } catch (e) {} } bad(); }, 8000);
     if (window.TW_API) {
       // หน้าเว็บนอก Google: GET ไป Apps Script โดยไม่ส่งคุกกี้ (ไม่ติดบัญชี Google หลายบัญชี)
       var u = window.TW_API + '?api=poll&s=' + encodeURIComponent(S) + '&k=' + encodeURIComponent(K) +
         '&vid=' + encodeURIComponent(VID) + '&sv=' + encodeURIComponent(song ? song.v : '') +
         '&nv=' + encodeURIComponent(nextSong ? nextSong.v : '') + '&_=' + t0;
-      fetch(u, { cache: 'no-store', credentials: 'omit' }).then(function (x) { return x.json(); }).then(ok, bad);
+      fetch(u, { cache: 'no-store', credentials: 'omit', signal: ctl ? ctl.signal : undefined }).then(function (x) { return x.json(); }).then(ok, bad);
     } else {
       google.script.run.withSuccessHandler(ok).withFailureHandler(bad).poll(S, K, VID, song ? song.v : '', nextSong ? nextSong.v : '');
     }
@@ -417,7 +423,7 @@
       if (showLyr || !TEAM) renderLyrics(pos);
       if (TEAM) renderChords(pos);
     }
-    var ok = lastOk && Date.now() - lastOk < 8000;
+    var ok = lastOk && Date.now() - lastOk < 12000;   // ui130: 8 → 12 วิ (Apps Script บางครั้งตอบ 3–7 วิ)
     var dc = ok ? 'ok' : (lastOk ? 'bad' : '');
     if (dc !== dotShown) { dotShown = dc; $('dot').className = dc; $('lost').style.display = (!ok && lastOk && live) ? 'block' : 'none'; }
     requestAnimationFrame(frame);

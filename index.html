@@ -365,7 +365,8 @@
   // ui122: เพลงถัดไป — ถึงจุดเปลี่ยนเพลง (nx.st) แล้วยังไม่ได้จุดอ้างอิงของเพลงใหม่ = แสดงเพลงถัดไปรอไว้ก่อน (เนื้อบรรทัดแรก/คอร์ดห้องแรก)
   var nextSong = null, previewOn = false, view = null, viewV = '';
   function wantPreview() {
-    if (!live || !live.p || !live.nx || !(live.nx.st >= 0) || !nextSong) return false;
+    // ui123: ไม่ต้อง "กำลังเล่น" — หลัง Next ตัดท้ายห้อง Master หยุดตำแหน่งไว้ระหว่างกรูฟนำ (p=0 ที่จุดตัด)
+    if (!live || !live.nx || !(live.nx.st >= 0) || !nextSong) return false;
     if (String(nextSong.v) !== String(live.nx.sv) || String(live.sv) === String(live.nx.sv)) return false;
     return songPos() >= live.nx.st - 30;
   }

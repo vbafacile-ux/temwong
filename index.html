@@ -218,7 +218,7 @@
 
   // ---------------------------------------------------------------- วาด
   var msgOn = false;
-  function showMsg(t) { msgOn = true; $('msg').textContent = t; $('msg').style.display = 'block'; $('main').classList.add('hidden'); $('title').textContent = 'เต็มวง'; $('info').textContent = TEAM ? 'ทีมงาน' : 'แขก'; }
+  function showMsg(t) { msgOn = true; $('msg').textContent = t; $('msg').style.display = 'block'; $('main').classList.add('hidden'); $('title').textContent = 'เต็มวง'; $('info').textContent = TEAM ? 'วงดนตรี' : 'แขกรับเชิญ'; }
   function hideMsg() { if (!msgOn) return; msgOn = false; $('msg').style.display = 'none'; $('main').classList.remove('hidden'); applyToggles(); }
 
   function renderHeader() {

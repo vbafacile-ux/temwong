@@ -49,7 +49,7 @@
   body.nolyr .cname { font-size: calc(clamp(34px, min(15vw, 24vh), 260px) * var(--cs) * var(--cf)); }
   .item.small .cname { font-size: calc(clamp(18px, min(6.5vw, 7vh), 90px) * var(--cs) * var(--cf)); }
   body.nolyr .item.small .cname { font-size: calc(clamp(22px, min(9vw, 14vh), 156px) * var(--cs) * var(--cf)); }
-  .dots { display: flex; gap: 5px; margin-top: 4px; }
+  .dots { display: flex; gap: 10px; margin-top: 4px; }   /* ui136: ระยะห่างจุด 5 → 10px */
   .dots i { width: clamp(8px, 1.2vh, 14px); height: clamp(8px, 1.2vh, 14px); border-radius: 50%; background: var(--past); display: block; }
   .dots i.on { background: var(--accent); }
 
@@ -339,7 +339,7 @@
     while (lo <= hi) { var mid = (lo + hi) >> 1; if (bars[mid].t <= pos) { ans = mid; lo = mid + 1; } else hi = mid - 1; }
     return ans;
   }
-  function beatIndexAt(bar, pos) { var k = 0; for (var i = 0; i < bar.beats.length; i++) if (bar.beats[i] <= pos) k = i; return k; }
+  function beatIndexAt(bar, pos) { var k = -1; for (var i = 0; i < bar.beats.length; i++) if (bar.beats[i] <= pos) k = i; return k; }
 
   function barHtml(bar, current, beat) {
     if (!bar) return '';
@@ -373,7 +373,10 @@
       if (barFitted !== -2) { barFitted = -2; fitChords(); }
       return;
     }
-    var bi = barIndexAt(B, pos), beat = bi >= 0 ? beatIndexAt(B[bi], pos) : -1;
+    // ui136: ยังไม่เล่น/พัก = ไม่มีจังหวะปัจจุบัน → จุดเทาหมด แล้วจุดแรกส้มตอนบีท 1 ดังจริง (เหมือน ui113w ในแอป)
+    //   เดิมตำแหน่งที่หยุดอยู่ (ต้นห้อง) = จังหวะ 1 → จุดแรกส้มรอไว้ก่อน พอเล่นจริงไฟแรกที่เปลี่ยนคือจุด 2 ดูเหลื่อม 1 จังหวะ
+    var playing = previewOn || !!live.p;
+    var bi = barIndexAt(B, pos), beat = bi >= 0 && playing ? beatIndexAt(B[bi], pos) : -1;
     var stamp = bi + ':' + beat;
     if (stamp === barShown) return;
     barShown = stamp;

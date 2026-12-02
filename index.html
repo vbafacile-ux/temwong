@@ -84,6 +84,13 @@
   .prow .lbl { flex: 1; color: var(--dim); font-size: 14px; }
   .prow .val { min-width: 64px; text-align: center; font-size: 14px; color: var(--text); }
   #panel button { min-width: 44px; }
+  /* ui144: คาโป้ / เครื่อง Bb, Eb */
+  #capoTag { flex: none; margin-top: 2px; padding: 3px 10px; border: 1px solid var(--accent); border-radius: 14px; color: var(--accent);
+    font-size: clamp(13px, min(3.6vw, 2.2vh), 20px); font-weight: 700; white-space: nowrap; }
+  #capoTag:empty { display: none; }
+  #panel button.sel { background: var(--accent); color: #121417; border-color: var(--accent); font-weight: 700; }
+  #kRow2 button { flex: 1; }
+  #kSug { color: var(--accent); }
   #lost { color: var(--red); font-size: 13px; width: 100%; text-align: center; display: none; }
   .hidden { display: none !important; }
 </style>
@@ -92,6 +99,7 @@
 <div id="app">
   <header>
     <div id="titleBox"><div id="title">เต็มวง</div><div id="info">กำลังเชื่อมต่อ…</div></div>
+    <div id="capoTag"></div>
     <div id="dot" title="สถานะการเชื่อมต่อ"></div>
   </header>
   <div id="msg"></div>
@@ -107,6 +115,9 @@
     <div id="panel">
       <div class="prow"><span class="lbl">ขนาดเนื้อ</span><button id="lMinus">−</button><span class="val" id="lVal">100%</span><button id="lPlus">+</button></div>
       <div class="prow" id="cRow"><span class="lbl">ขนาดคอร์ด</span><button id="cMinus">−</button><span class="val" id="cVal">100%</span><button id="cPlus">+</button></div>
+      <div class="prow" id="iRow"><span class="lbl">คอร์ดสำหรับ</span><button id="iC">กีตาร์</button><button id="iBb">Bb</button><button id="iEb">Eb</button></div>
+      <div class="prow" id="kRow"><span class="lbl">คาโป้</span><button id="kMinus">−</button><span class="val" id="kVal">ไม่ใช้</span><button id="kPlus">+</button></div>
+      <div class="prow" id="kRow2"><button id="kLock">ล็อกท่าจับ: ปิด</button><button id="kSug"></button></div>
       <div class="prow"><span class="lbl">จังหวะไฮไลต์</span><button id="bSlow">ช้าลง</button><span class="val" id="nudgeTxt">ตรงเวลา</span><button id="bFast">เร็วขึ้น</button></div>
     </div>
     <button id="bL" class="hidden">เนื้อ</button>
@@ -129,6 +140,11 @@
   var showQ = store('q') !== '0';
   var lyrScale = parseFloat(store('ls') || '1') || 1;
   var chScale = parseFloat(store('cs') || '1') || 1;
+  // ui144: คอร์ดสำหรับคาโป้ / เครื่อง Bb, Eb — เปลี่ยนเฉพาะชื่อคอร์ดบนจอนี้ (เสียงและคีย์ของวงไม่เปลี่ยน)
+  var inst = store('inst'); if (inst !== 'bb' && inst !== 'eb') inst = 'c';   // c = กีตาร์ (คาโป้)
+  var capo = Math.max(0, Math.min(11, parseInt(store('capo') || '0', 10) || 0));
+  var capoLock = store('clock') === '1';   // ล็อกท่าจับ: จำท่าจับต่อเพลง คีย์เปลี่ยน = คาโป้ขยับตาม
+  var lockMap = {}; try { lockMap = JSON.parse(store('cmap') || '{}') || {}; } catch (e) { lockMap = {}; }
 
   // ---------------------------------------------------------------- สถานะ
   var song = null, live = null, lastOk = 0, fails = 0;
@@ -216,9 +232,138 @@
     return { v: s.v, title: s.title, artist: s.artist || '', key: s.key || '', lines: lines, bars: bars };
   }
 
+  // ---------------------------------------------------------------- ui144: ชื่อคอร์ดตามคาโป้ / เครื่อง Bb, Eb
+  // TW_CHORD_BEGIN
+  var NOTE_PC = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+  var NAMES_APP = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];     // ชุดเดียวกับแอป
+  var NAMES_FLAT = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];    // คีย์ F Bb Eb Ab
+  var NAMES_FLAT6 = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];   // คีย์ Db
+  var NAMES_SHARP = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'Bb', 'B'];   // คีย์ G D A E
+  var NAMES_SHARP6 = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];  // คีย์ B F#
+  // ท่าจับง่ายบนกีตาร์ (ไม่ต้องทาบ) — ใช้แนะนำตำแหน่งคาโป้
+  var EASY = { C: 3, D: 3, E: 3, G: 3, A: 3, Am: 3, Em: 3, Dm: 3, A7: 3, D7: 3, E7: 3, G7: 3, C7: 2, B7: 2,
+    Am7: 3, Em7: 3, Dm7: 2, Cmaj7: 3, Fmaj7: 2, Gmaj7: 2, Amaj7: 2, Dmaj7: 2, Asus4: 3, Dsus4: 3, Esus4: 3,
+    Asus2: 3, Dsus2: 3, Csus4: 2, Gsus4: 2, F: 0, Bm: 0, Fm: -1 };
+
+  function pcOf(letter, acc) { return (NOTE_PC[letter] + (acc === '#' ? 1 : acc === 'b' ? 11 : 0)) % 12; }
+  function parseChord(name) {
+    var m = /^([A-G])([#b]?)(.*?)(?:\/([A-G])([#b]?))?$/.exec(String(name || '').trim());
+    if (!m) return null;
+    return { r: pcOf(m[1], m[2]), q: m[3], b: m[4] ? pcOf(m[4], m[5]) : -1 };
+  }
+  function keyInfo(key) {
+    var c = parseChord(key);
+    return c ? { pc: c.r, minor: /^m(?!aj)/.test(c.q) } : null;
+  }
+  /** ชุดชื่อโน้ตที่อ่านง่ายในคีย์นั้น (# หรือ b) */
+  function namesFor(k) {
+    if (!k) return NAMES_APP;
+    var maj = k.minor ? (k.pc + 3) % 12 : k.pc;
+    if (maj === 1) return NAMES_FLAT6;
+    if (maj === 3 || maj === 5 || maj === 8 || maj === 10) return NAMES_FLAT;
+    if (maj === 6 || maj === 11) return NAMES_SHARP6;
+    if (maj === 2 || maj === 4 || maj === 7 || maj === 9) return NAMES_SHARP;
+    return NAMES_APP;
+  }
+  function keyName(k) { return namesFor(k)[k.pc] + (k.minor ? 'm' : ''); }
+  function shiftKey(k, shift) { return k ? { pc: ((k.pc + shift) % 12 + 12) % 12, minor: k.minor } : null; }
+  /** เลื่อนชื่อคอร์ด shift ครึ่งเสียง (shift 0 = ชื่อเดิมตามแอป) */
+  function txChord(name, shift, names) {
+    if (!shift || !name) return name;
+    var c = parseChord(name);
+    if (!c) return name;
+    var out = names[((c.r + shift) % 12 + 12) % 12] + c.q;
+    if (c.b >= 0) out += '/' + names[((c.b + shift) % 12 + 12) % 12];
+    return out;
+  }
+  /** คาโป้ที่ทำให้ท่าจับง่ายที่สุด (0–7) · cnt = {ชื่อคอร์ด: จำนวนครั้ง} · key = คีย์เสียงจริง */
+  function bestCapo(cnt, key) {
+    var k = keyInfo(key), best = null;
+    for (var c = 0; c <= 7; c++) {
+      var names = namesFor(shiftKey(k, -c)), s = 0;
+      for (var n in cnt) {
+        var t = txChord(n, -c, names).split('/')[0];
+        s += cnt[n] * (EASY[t] != null ? EASY[t] : -2);
+      }
+      if (!best || s > best.s) best = { capo: c, s: s };
+    }
+    return best ? { capo: best.capo, shape: k ? keyName(shiftKey(k, -best.capo)) : '' } : null;
+  }
+  // TW_CHORD_END
+
+  function songId(v) { return (v.title || '') + '|' + (v.artist || ''); }
+  function soundKey(v) { return (v && v.key) || (v && v === song && live && live.key) || (!v && live && live.key) || ''; }
+  function capoFor(v) {
+    if (capoLock && v) {
+      var sp = lockMap[songId(v)], k = keyInfo(soundKey(v));
+      if (sp != null && k) return ((k.pc - sp) % 12 + 12) % 12;
+    }
+    return capo;
+  }
+  /** ครึ่งเสียงที่เลื่อนชื่อคอร์ดบนจอนี้ (0 = เหมือน Master) */
+  function shiftFor(v) { return !TEAM ? 0 : inst === 'bb' ? 2 : inst === 'eb' ? 9 : -capoFor(v); }
+  function namesForView(v, shift) { return namesFor(shiftKey(keyInfo(soundKey(v)), shift)); }
+  function rememberShape(v, c) {
+    var k = keyInfo(soundKey(v));
+    if (!v || !k) return;
+    var id = songId(v);
+    delete lockMap[id];
+    lockMap[id] = ((k.pc - c) % 12 + 12) % 12;
+    var ids = Object.keys(lockMap);
+    while (ids.length > 300) delete lockMap[ids.shift()];
+    store('cmap', JSON.stringify(lockMap));
+  }
+  function capoLabel(v, keyStr) {
+    var sh = shiftFor(v);
+    if (!sh) return '';
+    var disp = keyInfo(keyStr) ? keyName(shiftKey(keyInfo(keyStr), sh)) : '';
+    if (inst === 'c') return 'คาโป้ ' + (-sh) + (disp ? ' · ท่า ' + disp : '');
+    return (inst === 'bb' ? 'Bb' : 'Eb') + (disp ? ' · คีย์ ' + disp : '');
+  }
+  var sugFor = '', sug = null;
+  function refreshSuggest() {
+    var v = view;
+    var id = v ? String(v.v) + ':' + inst : '';
+    if (id !== sugFor) {
+      sugFor = id; sug = null;
+      if (v && inst === 'c' && v.bars.length) {
+        var cnt = {};
+        for (var i = 0; i < v.bars.length; i++) for (var j = 0; j < v.bars[i].items.length; j++) {
+          var n = v.bars[i].items[j][1]; if (n) cnt[n] = (cnt[n] || 0) + 1;
+        }
+        sug = bestCapo(cnt, soundKey(v));
+      }
+    }
+    var b = $('kSug');
+    if (!sug || sug.capo === capoFor(v)) { b.classList.add('hidden'); return; }
+    b.classList.remove('hidden');
+    b.textContent = 'แนะนำ: ' + (sug.capo ? 'คาโป้ ' + sug.capo + (sug.shape ? ' (ท่า ' + sug.shape + ')' : '') : 'ไม่ใช้คาโป้');
+  }
+  function applyCapo() {
+    $('iC').classList.toggle('sel', inst === 'c');
+    $('iBb').classList.toggle('sel', inst === 'bb');
+    $('iEb').classList.toggle('sel', inst === 'eb');
+    var c = capoFor(view);
+    $('kVal').textContent = c ? String(c) : 'ไม่ใช้';
+    $('kLock').textContent = 'ล็อกท่าจับ: ' + (capoLock ? 'เปิด' : 'ปิด');
+    $('kLock').classList.toggle('sel', capoLock);
+    $('iRow').classList.toggle('hidden', !TEAM);
+    $('kRow').classList.toggle('hidden', !TEAM || inst !== 'c');
+    $('kRow2').classList.toggle('hidden', !TEAM || inst !== 'c');
+    refreshSuggest();
+    barShown = ''; barFitted = -9;
+    if (live) renderHeader(); else $('capoTag').textContent = '';
+  }
+  function setCapo(n) {
+    n = Math.max(0, Math.min(11, n));
+    if (capoLock && view) rememberShape(view, n);
+    capo = n; store('capo', n);
+    applyCapo();
+  }
+
   // ---------------------------------------------------------------- วาด
   var msgOn = false;
-  function showMsg(t) { msgOn = true; $('msg').textContent = t; $('msg').style.display = 'block'; $('main').classList.add('hidden'); $('title').textContent = 'เต็มวง'; $('info').textContent = TEAM ? 'วงดนตรี' : 'แขกรับเชิญ'; }
+  function showMsg(t) { msgOn = true; $('msg').textContent = t; $('msg').style.display = 'block'; $('main').classList.add('hidden'); $('title').textContent = 'เต็มวง'; $('info').textContent = TEAM ? 'วงดนตรี' : 'แขกรับเชิญ'; $('capoTag').textContent = ''; }
   function hideMsg() { if (!msgOn) return; msgOn = false; $('msg').style.display = 'none'; $('main').classList.remove('hidden'); applyToggles(); }
 
   function renderHeader() {
@@ -236,6 +381,8 @@
       if (TEAM && live.bpm) info.push(Math.round(live.bpm) + ' BPM');
     }
     if ($('title').textContent !== t) $('title').textContent = t;
+    var tag = TEAM ? capoLabel(previewOn ? nextSong : song, previewOn ? nextSong.key : live.key) : '';
+    if ($('capoTag').textContent !== tag) $('capoTag').textContent = tag;
     var s = info.join(' · ');
     if ($('info').textContent !== s) $('info').textContent = s;
   }
@@ -274,6 +421,7 @@
   }
 
   var lineShown = -9, charsShown = -1, barShown = '', dotShown = null, barFitted = -9;
+  var curShift = 0, curNames = NAMES_APP;   // ui144: คาโป้ / Bb / Eb ของเพลงที่แสดงอยู่
   function renderLyrics(pos) {
     if (!view || !view.lines.length) {
       var m = view ? 'เพลงนี้ไม่มีเนื้อเพลง' : '';
@@ -352,7 +500,7 @@
       var color = !current ? 'var(--text)' : k === item ? 'var(--accent)' : k < item ? 'var(--past)' : 'var(--text)';
       var dots = '';
       for (var d = first; d < last; d++) dots += '<i' + (current && d <= beat ? ' class="on"' : '') + '></i>';
-      h += '<div class="item' + (focus >= 0 && k !== focus ? ' small' : '') + '"><div class="cname" style="color:' + color + '">' + esc(items[k][1] || '–') + '</div><div class="dots">' + dots + '</div></div>';
+      h += '<div class="item' + (focus >= 0 && k !== focus ? ' small' : '') + '"><div class="cname" style="color:' + color + '">' + esc(txChord(items[k][1], curShift, curNames) || '–') + '</div><div class="dots">' + dots + '</div></div>';
     }
     return h;
   }
@@ -363,11 +511,12 @@
       return;
     }
     var B = view.bars;
+    curShift = shiftFor(view); curNames = namesForView(view, curShift);   // ui144
     if (preStartAt != null) {
       // ui126: ช่วงกรูฟนำ/ก่อนเริ่ม = คอร์ดห้องแรก (ห้องที่เพลงเริ่ม) รอในช่องใหญ่ (ยังไม่ติดสี/จุด) · ห้องที่สองในช่องถัดไป
       var si = Math.max(0, barIndexAt(B, preStartAt + 1));
-      if (barShown === 'pre' + si) return;
-      barShown = 'pre' + si;
+      if (barShown === 'pre' + si + ':' + curShift) return;
+      barShown = 'pre' + si + ':' + curShift;
       $('barCur').innerHTML = barHtml(B[si], false, -1);
       $('barNext').innerHTML = si + 1 < B.length ? barHtml(B[si + 1], false, -1) : '';
       if (barFitted !== -2) { barFitted = -2; fitChords(); }
@@ -377,7 +526,7 @@
     //   เดิมตำแหน่งที่หยุดอยู่ (ต้นห้อง) = จังหวะ 1 → จุดแรกส้มรอไว้ก่อน พอเล่นจริงไฟแรกที่เปลี่ยนคือจุด 2 ดูเหลื่อม 1 จังหวะ
     var playing = previewOn || !!live.p;
     var bi = barIndexAt(B, pos), beat = bi >= 0 && playing ? beatIndexAt(B[bi], pos) : -1;
-    var stamp = bi + ':' + beat;
+    var stamp = bi + ':' + beat + ':' + curShift;
     if (stamp === barShown) return;
     barShown = stamp;
     $('barCur').innerHTML = bi >= 0 ? barHtml(B[bi], true, beat) : '';
@@ -413,7 +562,12 @@
       previewOn = wantPreview();
       view = previewOn ? nextSong : song;
       var vv = view ? String(view.v) : '';
-      if (vv !== viewV) { viewV = vv; lineShown = -9; barShown = ''; barFitted = -9; }
+      if (vv !== viewV) {
+        viewV = vv; lineShown = -9; barShown = ''; barFitted = -9;
+        // ui144: ล็อกท่าจับ — เพลงที่ยังไม่เคยจำ = จำท่าจับจากคาโป้ปัจจุบัน · คีย์เปลี่ยน (เพลงส่งใหม่) = คาโป้ขยับตามท่าที่จำไว้
+        if (TEAM && capoLock && view && lockMap[songId(view)] == null) rememberShape(view, capo);
+        if (TEAM) applyCapo();
+      }
       var pos;
       preStartAt = null;
       if (previewOn) {
@@ -444,6 +598,7 @@
     $('chords').classList.toggle('hidden', !TEAM);
     $('queue').classList.toggle('hidden', !TEAM || !showQ);
     $('cRow').classList.toggle('hidden', !TEAM);
+    applyCapo();
     document.body.classList.toggle('nolyr', TEAM && !showLyr);
     barFitted = -9; refit();
     lineShown = -9; barShown = '';
@@ -464,6 +619,21 @@
   $('cMinus').onclick = function () { chScale = step(chScale, -0.1); store('cs', chScale); applyScales(); };
   $('cPlus').onclick = function () { chScale = step(chScale, 0.1); store('cs', chScale); applyScales(); };
   $('bSet').onclick = function () { $('panel').classList.toggle('open'); };
+  // ui144: คาโป้ / Bb / Eb
+  function setInst(x) { inst = x; store('inst', x); applyCapo(); }
+  $('iC').onclick = function () { setInst('c'); };
+  $('iBb').onclick = function () { setInst('bb'); };
+  $('iEb').onclick = function () { setInst('eb'); };
+  $('kMinus').onclick = function () { setCapo(capoFor(view) - 1); };
+  $('kPlus').onclick = function () { setCapo(capoFor(view) + 1); };
+  $('kLock').onclick = function () {
+    var c = capoFor(view);
+    capoLock = !capoLock; store('clock', capoLock ? 1 : 0);
+    if (capoLock && view) rememberShape(view, c);
+    capo = c; store('capo', c);
+    applyCapo();
+  };
+  $('kSug').onclick = function () { if (sug) setCapo(sug.capo); };
   $('bL').onclick = function () { showLyr = !showLyr; store('lyr', showLyr ? 1 : 0); applyToggles(); };
   $('bQ').onclick = function () { showQ = !showQ; store('q', showQ ? 1 : 0); applyToggles(); };
   $('bFast').onclick = function () { nudge = Math.min(2000, nudge + 50); store('nudge', nudge); showNudge(); lineShown = -9; barShown = ''; };
